@@ -124,6 +124,10 @@ bool BPFMIPeepholeImpl::isPhiFrom32Def(MachineInstr *PhiMI) {
     MachineInstr *PhiDef = MRI->getVRegDef(opnd.getReg());
     if (!PhiDef)
       return false;
+    // An undefined input emits no instruction, so the upper 32 bits of the
+    // register it is assigned are whatever that register last held.
+    if (opnd.isUndef() || PhiDef->isImplicitDef())
+      return false;
     if (PhiDef->isPHI()) {
       if (!PhiInsns.insert(PhiDef).second)
         return false;
@@ -142,6 +146,10 @@ bool BPFMIPeepholeImpl::isInsnFrom32Def(MachineInstr *DefInsn) {
   if (!DefInsn)
     return false;
 
+  // IMPLICIT_DEF emits no instruction: nothing clears the upper 32 bits.
+  if (DefInsn->isImplicitDef())
+    return false;
+
   if (DefInsn->isPHI()) {
     if (!PhiInsns.insert(DefInsn).second)
       return false;
@@ -158,7 +166,7 @@ bool BPFMIPeepholeImpl::isInsnFrom32Def(MachineInstr *DefInsn) {
 bool BPFMIPeepholeImpl::isMovFrom32Def(MachineInstr *MovMI)
 {
   const MachineOperand &Src = MovMI->getOperand(1);
-  if (Src.getSubReg())
+  if (Src.getSubReg() || Src.isUndef())
     return false;
 
   MachineInstr *DefInsn = MRI->getVRegDef(Src.getReg());
